@@ -120,7 +120,7 @@ def _set_customer_cookie(response: Response, user: User) -> None:
         key=CUSTOMER_COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="lax",
+        samesite="none" if settings.is_production else "lax",
         secure=settings.is_production,
         max_age=7 * 24 * 3600,
     )
@@ -402,7 +402,7 @@ async def google_callback(
             key=ADMIN_COOKIE_NAME,
             value=admin_jwt,
             httponly=True,
-            samesite="lax",
+            samesite="none" if settings.is_production else "lax",
             secure=settings.is_production,
             max_age=settings.jwt_access_token_expire_minutes * 60,
         )

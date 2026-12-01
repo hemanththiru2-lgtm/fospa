@@ -30,7 +30,7 @@ async def admin_login(
         key=ADMIN_COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="lax",
+        samesite="none" if settings.is_production else "lax",
         secure=settings.is_production,
         max_age=settings.jwt_access_token_expire_minutes * 60,
     )
