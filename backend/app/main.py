@@ -34,9 +34,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FOSPA D2C E-Commerce API",
     version="1.0.0",
-    openapi_url="/api/v1/openapi.json",
-    docs_url="/api/v1/docs",
-    redoc_url="/api/v1/redoc",
+    openapi_url=None if settings.is_production else "/api/v1/openapi.json",
+    docs_url=None if settings.is_production else "/api/v1/docs",
+    redoc_url=None if settings.is_production else "/api/v1/redoc",
     lifespan=lifespan,
 )
 
