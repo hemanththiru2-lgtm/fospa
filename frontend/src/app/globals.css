@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2efe9;
+  --bg-stone: #e8e3da;
+  --ink-primary: #141413;
+  --ink-secondary: #57544e;
+  --ink-muted: #8a857c;
+  --border-hairline: #e4dfd6;
+  --border-strong: #141413;
+  --accent-espresso: #3b2f26;
+  --accent-olive: #4c5742;
+  --accent-danger: #9f2c2c;
+  --accent-success: #285e3b;
+  --font-display-stack: "Cormorant Garamond", "Playfair Display", "Didot", Georgia, "Times New Roman", serif;
+  --font-sans-stack: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-stone: var(--bg-stone);
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-hairline: var(--border-hairline);
+  --font-sans: var(--font-sans-stack);
+  --font-display: var(--font-display-stack);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans-stack);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-display {
+  font-family: var(--font-display-stack);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
