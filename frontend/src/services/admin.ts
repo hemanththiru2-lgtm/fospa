@@ -95,6 +95,19 @@ export async function fetchAdminMe(): Promise<AdminUser> {
   return apiFetch("/admin/auth/me", { cache: "no-store" });
 }
 
+export async function updateAdminProfile(payload: {
+  email?: string;
+  fullName?: string;
+}): Promise<AdminUser> {
+  return apiFetch("/admin/auth/me", {
+    method: "PATCH",
+    body: JSON.stringify({
+      email: payload.email,
+      full_name: payload.fullName,
+    }),
+  });
+}
+
 export async function fetchDashboardOverview(): Promise<DashboardOverview> {
   return apiFetch("/admin/dashboard/overview", { cache: "no-store" });
 }

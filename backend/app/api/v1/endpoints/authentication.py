@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
 
 from app.api.deps import ADMIN_COOKIE_NAME, CurrentAdmin, DbSession
 from app.core.config import settings
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, ConflictError
 from app.core.security import hash_password, verify_password
+from app.models import AdminUser
 from app.schemas.authentication import AdminLoginIn, AdminUserOut, TokenOut
 from app.services.authentication_service import AuthenticationService
 
@@ -53,6 +55,38 @@ async def admin_logout(response: Response) -> dict[str, str]:
 
 @router.get("/me", response_model=AdminUserOut)
 async def admin_me(admin: CurrentAdmin) -> AdminUserOut:
+    return AdminUserOut(
+        id=admin.id,
+        email=admin.email,
+        full_name=admin.full_name,
+        role=admin.role.name,
+        is_active=admin.is_active,
+        last_login_at=admin.last_login_at,
+    )
+
+
+class AdminProfileUpdateIn(BaseModel):
+    email: EmailStr | None = None
+    full_name: str | None = Field(default=None, min_length=2, max_length=255)
+
+
+@router.patch("/me", response_model=AdminUserOut)
+async def update_admin_me(
+    db: DbSession,
+    payload: AdminProfileUpdateIn,
+    admin: CurrentAdmin,
+) -> AdminUserOut:
+    if payload.email is not None:
+        clean_email = payload.email.lower().strip()
+        if clean_email != admin.email:
+            existing = await db.scalar(select(AdminUser).where(AdminUser.email == clean_email))
+            if existing:
+                raise ConflictError("Another admin already uses this email")
+            admin.email = clean_email
+    if payload.full_name is not None:
+        admin.full_name = payload.full_name.strip()
+    await db.commit()
+    await db.refresh(admin)
     return AdminUserOut(
         id=admin.id,
         email=admin.email,

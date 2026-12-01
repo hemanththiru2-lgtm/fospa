@@ -2,20 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { storeConfig } from "@/lib/config";
 import {
   type AdminUser,
   changeAdminPassword,
   fetchAdminMe,
   fetchAdminSettings,
+  updateAdminProfile,
   updateAdminSetting,
 } from "@/services/admin";
 import { ApiError } from "@/services/api-client";
 
 export default function AdminSettingsPage() {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
+  const [adminName, setAdminName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [supportEmail, setSupportEmail] = useState("");
   const [supportPhone, setSupportPhone] = useState("");
+  const [businessAddress, setBusinessAddress] = useState("");
+  const [instagramHandle, setInstagramHandle] = useState("");
   const [flatShippingFee, setFlatShippingFee] = useState("99");
   const [freeShippingThreshold, setFreeShippingThreshold] = useState("1499");
   const [announcementText, setAnnouncementText] = useState("");
@@ -27,15 +34,26 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchAdminMe().then(setAdmin).catch(() => {});
+    fetchAdminMe()
+      .then((me) => {
+        setAdmin(me);
+        setAdminName(me.fullName || "");
+        setAdminEmail(me.email || "");
+      })
+      .catch(() => {});
+
     fetchAdminSettings()
       .then((all) => {
         const info = all.store_info || {};
-        setWhatsappNumber(String(info.whatsapp_number || ""));
-        setSupportEmail(String(info.support_email || ""));
-        setSupportPhone(String(info.support_phone || ""));
-        setFlatShippingFee(String(info.flat_shipping_fee ?? 99));
-        setFreeShippingThreshold(String(info.free_shipping_threshold ?? 1499));
+        setWhatsappNumber(String(info.whatsapp_number || storeConfig.whatsappNumber));
+        setSupportEmail(String(info.support_email || storeConfig.supportEmail));
+        setSupportPhone(String(info.support_phone || storeConfig.supportPhone));
+        setBusinessAddress(String(info.business_address || storeConfig.businessAddress));
+        setInstagramHandle(String(info.instagram_handle || storeConfig.instagramHandle));
+        setFlatShippingFee(String(info.flat_shipping_fee ?? storeConfig.shipping.flatFee));
+        setFreeShippingThreshold(
+          String(info.free_shipping_threshold ?? storeConfig.shipping.freeThreshold)
+        );
         setAnnouncementText(String(info.announcement_text || ""));
       })
       .catch((err) => {
@@ -44,6 +62,22 @@ export default function AdminSettingsPage() {
         }
       });
   }, []);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await updateAdminProfile({
+        email: adminEmail.trim(),
+        fullName: adminName.trim(),
+      });
+      setAdmin(updated);
+      setFeedback("Admin profile & login email updated.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to update admin profile.");
+    }
+  };
 
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,11 +89,13 @@ export default function AdminSettingsPage() {
         whatsapp_number: whatsappNumber.trim(),
         support_email: supportEmail.trim(),
         support_phone: supportPhone.trim(),
+        business_address: businessAddress.trim(),
+        instagram_handle: instagramHandle.trim(),
         flat_shipping_fee: Number(flatShippingFee),
         free_shipping_threshold: Number(freeShippingThreshold),
         announcement_text: announcementText.trim(),
       });
-      setFeedback("Store settings updated.");
+      setFeedback("Store contact, WhatsApp, address & shipping settings saved.");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to save store settings.");
     }
@@ -81,89 +117,105 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminShell>
-      <div className="max-w-3xl space-y-8">
+      <div className="max-w-3xl space-y-6">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--ink-muted)]">
-            Store Configuration &amp; Account
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#141414]">
+            Settings
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6b7280] mt-0.5">
+            Manage store contact details, WhatsApp, address, and admin credentials
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-normal mt-1">Settings</h1>
         </div>
 
         {error && (
-          <p className="text-xs text-[var(--accent-danger)] bg-[#fdf2f2] border border-[#f5c2c2] p-3">
+          <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-lg p-3">
             {error}
           </p>
         )}
         {feedback && (
-          <p className="text-xs border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+          <p className="text-xs text-[#15803d] bg-[#f0fdf4] border border-[#bbf7d0] rounded-lg p-3">
             {feedback}
           </p>
         )}
 
-        {admin && (
-          <section className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-2 text-sm">
-            <h2 className="text-xs uppercase tracking-[0.16em] font-semibold pb-2 border-b border-[var(--border-hairline)]">
-              Admin Profile
-            </h2>
-            <p>
-              <strong>Name:</strong> {admin.fullName}
-            </p>
-            <p>
-              <strong>Email:</strong> {admin.email}
-            </p>
-            <p>
-              <strong>Role:</strong> {admin.role}
-            </p>
-          </section>
-        )}
-
+        {/* Store Contact, Address & WhatsApp Configuration */}
         <form
           onSubmit={handleSaveStore}
-          className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="bg-white border border-[#e5e7eb] rounded-xl p-6 space-y-4"
         >
-          <h2 className="text-xs uppercase tracking-[0.16em] font-semibold pb-2 border-b border-[var(--border-hairline)]">
-            Store &amp; WhatsApp Configuration
+          <h2 className="text-sm font-semibold text-[#141414] pb-2 border-b border-[#e5e7eb]">
+            Store Contact, Address &amp; WhatsApp
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
-                WhatsApp Business Number
+              <label className="block text-xs text-[#4b5563] mb-1">
+                WhatsApp Number (for Orders)
               </label>
               <input
                 type="text"
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="919876543210"
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                placeholder="6383387473"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
-                Support Phone
+              <label className="block text-xs text-[#4b5563] mb-1">
+                Display Support Phone
               </label>
               <input
                 type="text"
                 value={supportPhone}
                 onChange={(e) => setSupportPhone(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                placeholder="63833 87473"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
-                Support Email
+              <label className="block text-xs text-[#4b5563] mb-1">
+                Store Support Email / Gmail
               </label>
               <input
                 type="email"
                 value={supportEmail}
                 onChange={(e) => setSupportEmail(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                placeholder="you@gmail.com"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
+              <label className="block text-xs text-[#4b5563] mb-1">
+                Instagram Handle
+              </label>
+              <input
+                type="text"
+                value={instagramHandle}
+                onChange={(e) => setInstagramHandle(e.target.value)}
+                placeholder="@fospa.official"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs text-[#4b5563] mb-1">
+              Business / Atelier Address
+            </label>
+            <textarea
+              rows={2}
+              value={businessAddress}
+              onChange={(e) => setBusinessAddress(e.target.value)}
+              placeholder="Street, City, State - Pincode, India"
+              className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-[#4b5563] mb-1">
                 Flat Shipping Fee (₹)
               </label>
               <input
@@ -171,11 +223,11 @@ export default function AdminSettingsPage() {
                 min="0"
                 value={flatShippingFee}
                 onChange={(e) => setFlatShippingFee(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
+              <label className="block text-xs text-[#4b5563] mb-1">
                 Free Shipping Threshold (₹)
               </label>
               <input
@@ -183,41 +235,91 @@ export default function AdminSettingsPage() {
                 min="0"
                 value={freeShippingThreshold}
                 onChange={(e) => setFreeShippingThreshold(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs uppercase tracking-[0.12em] mb-1">
+            <label className="block text-xs text-[#4b5563] mb-1">
               Announcement Bar Copy
             </label>
             <input
               type="text"
               value={announcementText}
               onChange={(e) => setAnnouncementText(e.target.value)}
-              className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+              className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
             />
           </div>
 
           <button
             type="submit"
-            className="px-5 py-2.5 bg-[var(--ink-primary)] text-[var(--bg-canvas)] text-xs uppercase tracking-[0.14em] font-semibold"
+            className="px-5 py-2.5 rounded-lg bg-[#f97316] text-white text-xs font-semibold hover:bg-[#ea580c] transition-colors"
           >
             Save Store Settings
           </button>
         </form>
 
+        {/* Admin Profile & Login Email */}
+        <form
+          onSubmit={handleSaveProfile}
+          className="bg-white border border-[#e5e7eb] rounded-xl p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb]">
+            <h2 className="text-sm font-semibold text-[#141414]">
+              Admin Account &amp; Login Gmail
+            </h2>
+            {admin && (
+              <span className="text-[11px] text-[#6b7280] uppercase">
+                Role: {admin.role}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-[#4b5563] mb-1">
+                Admin Full Name
+              </label>
+              <input
+                type="text"
+                required
+                value={adminName}
+                onChange={(e) => setAdminName(e.target.value)}
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#4b5563] mb-1">
+                Admin Login Email / Gmail
+              </label>
+              <input
+                type="email"
+                required
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            className="px-5 py-2.5 rounded-lg bg-[#141414] text-white text-xs font-semibold hover:opacity-90"
+          >
+            Update Admin Profile
+          </button>
+        </form>
+
+        {/* Change Password */}
         <form
           onSubmit={handlePasswordChange}
-          className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="bg-white border border-[#e5e7eb] rounded-xl p-6 space-y-4"
         >
-          <h2 className="text-xs uppercase tracking-[0.16em] font-semibold pb-2 border-b border-[var(--border-hairline)]">
-            Change Password
+          <h2 className="text-sm font-semibold text-[#141414] pb-2 border-b border-[#e5e7eb]">
+            Change Admin Password
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
+              <label className="block text-xs text-[#4b5563] mb-1">
                 Current Password
               </label>
               <input
@@ -225,11 +327,11 @@ export default function AdminSettingsPage() {
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs uppercase tracking-[0.12em] mb-1">
+              <label className="block text-xs text-[#4b5563] mb-1">
                 New Password (min 8 chars)
               </label>
               <input
@@ -238,13 +340,13 @@ export default function AdminSettingsPage() {
                 minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full border border-[var(--border-hairline)] px-3 py-2 text-sm"
+                className="w-full border border-[#e5e7eb] rounded-lg px-3 py-2 text-sm"
               />
             </div>
           </div>
           <button
             type="submit"
-            className="px-5 py-2.5 border border-[var(--ink-primary)] text-xs uppercase tracking-[0.14em] font-semibold hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] transition-colors"
+            className="px-5 py-2.5 rounded-lg border border-[#141414] text-xs font-semibold hover:bg-[#141414] hover:text-white transition-colors"
           >
             Update Password
           </button>

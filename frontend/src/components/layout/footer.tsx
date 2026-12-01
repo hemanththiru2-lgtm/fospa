@@ -1,8 +1,34 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { storeConfig } from "@/lib/config";
 import { formatINR } from "@/lib/format";
+import { apiFetch } from "@/services/api-client";
+
+interface LiveStoreInfo {
+  whatsapp_number?: string;
+  support_email?: string;
+  support_phone?: string;
+  business_address?: string;
+  instagram_handle?: string;
+}
 
 export function Footer() {
+  const [liveInfo, setLiveInfo] = useState<LiveStoreInfo>({});
+
+  useEffect(() => {
+    apiFetch<LiveStoreInfo>("/store/info", { cache: "no-store" })
+      .then(setLiveInfo)
+      .catch(() => {});
+  }, []);
+
+  const instagram = liveInfo.instagram_handle || storeConfig.instagramHandle;
+  const address = liveInfo.business_address || storeConfig.businessAddress;
+  const whatsapp = liveInfo.whatsapp_number || storeConfig.whatsappNumber;
+  const phone = liveInfo.support_phone || storeConfig.supportPhone;
+  const email = liveInfo.support_email || storeConfig.supportEmail;
+
   return (
     <footer className="bg-[var(--ink-primary)] text-[var(--bg-canvas)] mt-auto border-t border-[var(--border-hairline)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
@@ -19,7 +45,7 @@ export function Footer() {
             essentials—crafted directly from our looms to your wardrobe.
           </p>
           <p className="text-xs tracking-[0.14em] uppercase text-[#9b958b]">
-            Instagram: {storeConfig.instagramHandle}
+            Instagram: {instagram}
           </p>
         </div>
 
@@ -107,19 +133,19 @@ export function Footer() {
           </h3>
           <div className="space-y-2 text-sm text-[#e5e1d8]">
             <p className="leading-relaxed text-[#c7c2b9]">
-              {storeConfig.businessAddress}
+              {address}
             </p>
             <p>
               <span className="text-[#9b958b]">WhatsApp:</span>{" "}
-              {storeConfig.whatsappNumber}
+              {whatsapp}
             </p>
             <p>
               <span className="text-[#9b958b]">Phone:</span>{" "}
-              {storeConfig.supportPhone}
+              {phone}
             </p>
             <p>
               <span className="text-[#9b958b]">Email:</span>{" "}
-              {storeConfig.supportEmail}
+              {email}
             </p>
           </div>
         </div>
