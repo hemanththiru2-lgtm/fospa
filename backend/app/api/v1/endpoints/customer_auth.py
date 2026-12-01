@@ -1,7 +1,12 @@
 """Optional Customer Authentication endpoints (register, login, logout, me, orders)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Cookie, Depends, Response
+import secrets
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Cookie, Depends, Query, Response
+from fastapi.responses import RedirectResponse
 from jose import JWTError
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import or_, select
@@ -278,3 +283,145 @@ async def customer_orders(
     )
     orders = (await db.scalars(stmt)).all()
     return [serialize_order(o) for o in orders]
+
+
+# ---------------------------------------------------------------------------
+# Google OAuth 2.0 ("Continue with Google")
+# ---------------------------------------------------------------------------
+GOOGLE_STATE_COOKIE = "fospa_google_oauth_state"
+
+
+def _google_enabled() -> bool:
+    return (
+        bool(settings.google_client_id)
+        and bool(settings.google_client_secret)
+        and not settings.google_client_id.startswith("your_")
+    )
+
+
+@router.get("/google/status")
+async def google_auth_status() -> dict[str, bool]:
+    return {"enabled": _google_enabled()}
+
+
+@router.get("/google/login")
+async def google_login() -> RedirectResponse:
+    if not _google_enabled():
+        return RedirectResponse(
+            url=f"{settings.frontend_url}/account?google_error=not_configured",
+            status_code=302,
+        )
+    state = secrets.token_urlsafe(24)
+    params = urlencode(
+        {
+            "client_id": settings.google_client_id,
+            "redirect_uri": settings.google_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "state": state,
+            "access_type": "online",
+            "prompt": "select_account",
+        }
+    )
+    resp = RedirectResponse(
+        url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}",
+        status_code=302,
+    )
+    resp.set_cookie(
+        key=GOOGLE_STATE_COOKIE,
+        value=state,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        max_age=600,
+    )
+    return resp
+
+
+@router.get("/google/callback")
+async def google_callback(
+    db: DbSession,
+    code: str = Query(default=""),
+    state: str = Query(default=""),
+    fospa_google_oauth_state: str | None = Cookie(default=None, alias=GOOGLE_STATE_COOKIE),
+) -> RedirectResponse:
+    if not _google_enabled() or not code or not state or state != fospa_google_oauth_state:
+        return RedirectResponse(
+            url=f"{settings.frontend_url}/account?google_error=invalid_state",
+            status_code=302,
+        )
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        token_res = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": settings.google_client_id,
+                "client_secret": settings.google_client_secret,
+                "redirect_uri": settings.google_redirect_uri,
+                "grant_type": "authorization_code",
+            },
+        )
+        if token_res.status_code != 200:
+            return RedirectResponse(
+                url=f"{settings.frontend_url}/account?google_error=token_exchange_failed",
+                status_code=302,
+            )
+        access_token = token_res.json().get("access_token")
+        user_res = await client.get(
+            "https://www.googleapis.com/oauth2/v2/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if user_res.status_code != 200:
+            return RedirectResponse(
+                url=f"{settings.frontend_url}/account?google_error=userinfo_failed",
+                status_code=302,
+            )
+        profile = user_res.json()
+
+    email = (profile.get("email") or "").lower().strip()
+    full_name = (profile.get("name") or "").strip() or None
+    if not email or not profile.get("verified_email", True):
+        return RedirectResponse(
+            url=f"{settings.frontend_url}/account?google_error=unverified_email",
+            status_code=302,
+        )
+
+    # Check if this Google email belongs to an active Admin
+    admin = await db.scalar(
+        select(AdminUser)
+        .where(AdminUser.email == email, AdminUser.is_active.is_(True))
+        .options(selectinload(AdminUser.role))
+    )
+    if admin:
+        admin_jwt = create_access_token(
+            {"sub": admin.id, "email": admin.email, "role": admin.role.name}
+        )
+        resp = RedirectResponse(url=f"{settings.frontend_url}/admin", status_code=302)
+        resp.set_cookie(
+            key=ADMIN_COOKIE_NAME,
+            value=admin_jwt,
+            httponly=True,
+            samesite="lax",
+            secure=settings.is_production,
+            max_age=settings.jwt_access_token_expire_minutes * 60,
+        )
+        resp.delete_cookie(GOOGLE_STATE_COOKIE)
+        return resp
+
+    # Otherwise sign in or register customer in Neon users table
+    user = await db.scalar(select(User).where(User.email == email))
+    if not user:
+        user = User(
+            email=email,
+            full_name=full_name,
+            is_active=True,
+        )
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+
+    resp = RedirectResponse(url=f"{settings.frontend_url}/", status_code=302)
+    _set_customer_cookie(resp, user)
+    resp.delete_cookie(GOOGLE_STATE_COOKIE)
+    return resp
